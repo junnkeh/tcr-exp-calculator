@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>指揮官經驗計算機</title>
-<meta name="claude:search" content="Tactical Commanders 指揮官經驗計算機。輸入指揮官等級、可低於幾級仍有經驗，以及每批單位的數量與等級，即時算出累積經驗與指揮官等級。橄欖綠軍事風格，附 1 到 112 級等級尺與累積經驗表。Commander XP and level calculator.">
+<meta name="claude:search" content="Tactical Commanders 指揮官經驗計算機。輸入指揮官等級或目前兵科累積經驗、可低於幾級仍有經驗，以及每批單位的數量與等級，即時算出累積經驗與指揮官等級。橄欖綠軍事風格，附 1 到 112 級等級尺與累積經驗表。Commander XP and level calculator.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Saira+Condensed:wght@600;700&display=swap">
 <style>
 :root{color-scheme:light dark;
@@ -78,7 +78,7 @@ footer{color:var(--dim);font-size:14px;padding-top:0!important}a{color:inherit}
       <div><label for="tol">可低於指揮官幾級</label>
         <div class="step"><button type="button" id="tolDown" aria-label="減少一級">−</button><input id="tol" aria-describedby="tolHint" inputmode="numeric" autocomplete="off"><button type="button" id="tolUp" aria-label="增加一級">+</button></div><p class="hint" id="tolHint">TCR 目前設計為 5 級</p></div>
       <label>指揮官目前等級<input id="lv" inputmode="numeric" autocomplete="off"></label>
-      <label>本級已有經驗<input id="have" inputmode="numeric" autocomplete="off" placeholder="0"></label>
+      <div><label for="exp0">目前兵科累積經驗</label><input id="exp0" inputmode="numeric" autocomplete="off" aria-describedby="expHint"><p class="hint" id="expHint"></p></div>
     </div>
     <div class="res" aria-live="polite">
       <div class="lv" id="final"></div>
@@ -110,7 +110,7 @@ footer{color:var(--dim);font-size:14px;padding-top:0!important}a{color:inherit}
         <li>驗證方法：指揮官 10 級時，讓一隻 9 級單位升到 10 級，比較前後的指揮官經驗。增加 9 點，就表示 9 升 10 有算。</li>
       </ul></dd></div>
 
-      <div><dt>指揮官等級怎麼算</dt><dd>每一級的累積經驗上限是 6 × 等級 × 等級，超過才升下一級。例如 50 級的上限是 15,000，累積到 15,001 就是 51 級。</dd></div>
+      <div><dt>指揮官等級怎麼算</dt><dd>每一級的累積經驗上限是 6 × 等級 × 等級，超過才升下一級。例如 50 級的上限是 15,000，累積到 15,001 就是 51 級。上方填了「目前兵科累積經驗」，就從實際經驗開始算並自動帶出等級；沒填則從該等級的最低經驗開始算，結果只是估計。</dd></div>
     </dl>
   </section>
   <section class="band" style="padding-top:0">
@@ -134,7 +134,9 @@ const show=g=>g>MAX?'超過 112':String(g);
 
 // gap：起算那一段的出發等級可低於指揮官幾級，0 與原版計算機相同
 function compute(s,gap){
-  const L0=clamp(num(s.lv),1,MAX),base=need(L0-1)+clamp(num(s.have),0,need(L0)-need(L0-1));
+  // 有填累積經驗就以它為準並推算等級；沒填就用該等級的最低經驗
+  const has=String(s.exp??'').trim()!=='',lv=clamp(num(s.lv),1,MAX);
+  const base=has?Math.max(0,Math.floor(num(s.exp))):need(lv-1),L0=has?Math.min(grade(base),MAX):lv;
   // 剛好在等級交界時，以使用者填的等級為準
   const at=t=>t>=base?Math.max(grade(t),L0):grade(t);
   let t=base;
@@ -148,17 +150,17 @@ function compute(s,gap){
     t+=line;const g=at(t);
     return{start,end,eff,step:`${eff} → ${eff+1}`,one,line,sum:t,grade:show(g),next:g>=MAX?'-':fmt(need(g)-t),msg};
   });
-  return{L0,base,total:t,g:at(t),rows};
+  return{L0,base,has,total:t,g:at(t),rows};
 }
 
 const blank=()=>({count:'1',start:'',end:'',add:'',sub:''});
-const sample=()=>({v:2,tol:'5',lv:'50',have:'',rows:[{count:'12',start:'1',end:'70',add:'',sub:''},{count:'12',start:'1',end:'85',add:'',sub:''}]});
+const sample=()=>({v:3,tol:'5',lv:'50',exp:'',rows:[{count:'12',start:'1',end:'70',add:'',sub:''},{count:'12',start:'1',end:'85',add:'',sub:''}]});
 let S,prev=null;
 const pct=l=>(l-1)/(MAX-1)*100;
 const box=(c,a,b)=>b>a?`<div class="bar ${c}" style="left:${pct(a)}%;width:${pct(b)-pct(a)}%"></div>`:'';
 
 function build(){
-  for(const k of['tol','lv','have'])$(k).value=S[k];
+  $('tol').value=S.tol;$('lv').value=S.lv;$('exp0').value=S.exp;
   $('rows').innerHTML=S.rows.map((r,i)=>`<div class="row" data-i="${i}"><div class="in">${F.map(([k,n])=>`<label>${n}<input id="${k}${i}" data-k="${k}" inputmode="numeric" autocomplete="off"></label>`).join('')}<button type="button" data-del aria-label="刪除第 ${i+1} 批">刪除</button></div><div class="track" aria-hidden="true"></div><dl>${O.map(([k,n])=>`<div><dt>${n}</dt><dd data-o="${k}"></dd></div>`).join('')}</dl><p class="msg"></p></div>`).join('');
   document.querySelectorAll('#rows input').forEach(e=>e.value=S.rows[e.closest('.row').dataset.i][e.dataset.k]);
   draw();
@@ -166,6 +168,9 @@ function build(){
 function draw(){
   const tol=clamp(num(S.tol),0,MAX-1),c=compute(S,tol),old=compute(S,0),from=Math.max(1,c.L0-tol);
   $('final').innerHTML=`<small>${c.L0} → </small>${c.g>MAX?'112+':c.g}`;
+  $('exp0').placeholder=fmt(need(c.L0-1));
+  const left=need(c.L0)-c.base;
+  $('expHint').textContent=!c.has?'選填，空白以該級最低值計算':left<0?'已超過 112 級上限':c.L0===MAX?'已達最高等級':`還差 ${fmt(left)} 到本級上限`;
   const diff=c.total-old.total;
   $('facts').innerHTML=`<div>獲得經驗 <b>${fmt(c.total-c.base)}</b></div><div>累積經驗 <b>${fmt(c.total)}</b></div><div>${diff?`比原版計算機${diff>0?'多':'少'} <b>${fmt(Math.abs(diff))}</b>（原版計算機到 ${show(old.g)} 級）`:'與原版計算機結果相同'}</div>`;
   $('rule').textContent=`指揮官 ${c.L0} 級時，單位從 ${from} 級升 ${from+1} 級開始計算指揮官經驗。`;
@@ -187,24 +192,28 @@ function draw(){
 $('dl').hidden=location.protocol==='file:';
 const keep=()=>{prev=JSON.stringify(S)};
 
-for(const k of['tol','lv','have'])$(k).addEventListener('input',e=>{S[k]=e.target.value;draw()});
+$('tol').addEventListener('input',e=>{S.tol=e.target.value;draw()});
+// 等級與累積經驗連動：改等級會清掉經驗，填經驗會帶出等級
+$('lv').addEventListener('input',e=>{S.lv=e.target.value;S.exp=$('exp0').value='';draw()});
+$('exp0').addEventListener('input',e=>{S.exp=e.target.value;if(S.exp.trim()!=='')S.lv=$('lv').value=String(Math.min(grade(Math.max(0,Math.floor(num(S.exp)))),MAX));draw()});
 // 離開欄位時，把超出範圍的值修正成實際採用的值
 $('tol').addEventListener('change',e=>{S.tol=e.target.value=String(clamp(num(S.tol),0,MAX-1));draw()});
-const fixHave=()=>{const l=num(S.lv);if(S.have!=='')S.have=$('have').value=String(clamp(num(S.have),0,need(l)-need(l-1)));draw()};
-$('lv').addEventListener('change',e=>{S.lv=e.target.value=String(clamp(num(S.lv),1,MAX));fixHave()});
-$('have').addEventListener('change',fixHave);
+$('lv').addEventListener('change',e=>{S.lv=e.target.value=String(clamp(num(S.lv),1,MAX));draw()});
+$('exp0').addEventListener('change',e=>{if(S.exp.trim()!=='')S.exp=String(Math.max(0,Math.floor(num(S.exp))));else S.exp='';e.target.value=S.exp;draw()});
 const bump=d=>{S.tol=$('tol').value=String(clamp(num(S.tol)+d,0,MAX-1));draw()};
 $('tolDown').addEventListener('click',()=>bump(-1));$('tolUp').addEventListener('click',()=>bump(1));
 $('rows').addEventListener('input',e=>{S.rows[e.target.closest('.row').dataset.i][e.target.dataset.k]=e.target.value;draw()});
 $('rows').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;keep();S.rows.splice(b.closest('.row').dataset.i,1);if(!S.rows.length)S.rows.push(blank());build()});
 $('add').addEventListener('click',()=>{S.rows.push(blank());build();$('start'+(S.rows.length-1)).focus()});
-$('clear').addEventListener('click',()=>{keep();S={...S,have:'',rows:[blank()]};build()});
+$('clear').addEventListener('click',()=>{keep();S={...S,exp:'',rows:[blank()]};build()});
 $('undo').addEventListener('click',()=>{if(prev){S=JSON.parse(prev);prev=null;build()}});
 
 const ok=s=>s&&Array.isArray(s.rows)&&s.rows.length;
 const start=d=>{let s=d?.S;if(!ok(s))try{s=JSON.parse(localStorage.getItem(KEY))}catch{}S=ok(s)?s:sample();
   // 舊版預設是 4，已存的舊資料改成現在的預設 5（只做一次）
   if(!S.v){S.v=2;if(S.tol==='4')S.tol='5'}
+  // 舊欄位「本級已有經驗」換算成累積經驗
+  if(S.v<3){const l=clamp(num(S.lv),1,MAX);S.exp=num(S.have)>0?String(need(l-1)+clamp(num(S.have),0,need(l)-need(l-1))):'';delete S.have;S.v=3}
   build()};
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({S}));
